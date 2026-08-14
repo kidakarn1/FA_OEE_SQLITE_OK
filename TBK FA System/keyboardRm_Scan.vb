@@ -193,4 +193,24 @@
             Rm_scan.scan_item_cd.Text = TextBoxKeyboard.Text
         End If
     End Sub
+
+    Private Sub Panel1_Paint(sender As Object, e As PaintEventArgs) Handles Panel1.Paint
+
+    End Sub
+
+    Private Sub btnp1_Click(sender As Object, e As EventArgs)
+
+    End Sub
+
+    Private Sub label_1_Click(sender As Object, e As EventArgs) Handles label_1.Click
+        '-
+        TextBoxKeyboard.Text = TextBoxKeyboard.Text & "-"
+        Rm_scan.scan_item_cd.Text = TextBoxKeyboard.Text
+    End Sub
+
+    Private Sub Label1_Click(sender As Object, e As EventArgs) Handles Label1.Click
+        '/
+        TextBoxKeyboard.Text = TextBoxKeyboard.Text & "/"
+        Rm_scan.scan_item_cd.Text = TextBoxKeyboard.Text
+    End Sub
 End Class
