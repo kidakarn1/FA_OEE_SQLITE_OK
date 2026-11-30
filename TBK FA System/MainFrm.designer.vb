@@ -95,13 +95,13 @@ Partial Class MainFrm
         '
         Me.Label9.AutoSize = True
         Me.Label9.BackColor = System.Drawing.Color.Transparent
-        Me.Label9.Font = New System.Drawing.Font("Catamaran", 12.75!, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, CType(0, Byte))
+        Me.Label9.Font = New System.Drawing.Font("Microsoft Sans Serif", 12.75!, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, CType(0, Byte))
         Me.Label9.ForeColor = System.Drawing.Color.White
         Me.Label9.Location = New System.Drawing.Point(621, 136)
         Me.Label9.Name = "Label9"
-        Me.Label9.Size = New System.Drawing.Size(179, 19)
+        Me.Label9.Size = New System.Drawing.Size(177, 20)
         Me.Label9.TabIndex = 23
-        Me.Label9.Text = "FA VERSIONS 2.2.3"
+        Me.Label9.Text = "FA VERSIONS 2.2.4"
         '
         'Panel1
         '
@@ -349,11 +349,11 @@ Partial Class MainFrm
         '
         Me.Label6.AutoSize = True
         Me.Label6.BackColor = System.Drawing.Color.Transparent
-        Me.Label6.Font = New System.Drawing.Font("Catamaran", 23.25!, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, CType(0, Byte))
+        Me.Label6.Font = New System.Drawing.Font("Microsoft Sans Serif", 23.25!, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, CType(0, Byte))
         Me.Label6.ForeColor = System.Drawing.Color.FromArgb(CType(CType(220, Byte), Integer), CType(CType(222, Byte), Integer), CType(CType(223, Byte), Integer))
         Me.Label6.Location = New System.Drawing.Point(236, 19)
         Me.Label6.Name = "Label6"
-        Me.Label6.Size = New System.Drawing.Size(60, 34)
+        Me.Label6.Size = New System.Drawing.Size(60, 35)
         Me.Label6.TabIndex = 25
         Me.Label6.Text = "PD"
         '
@@ -450,11 +450,11 @@ Partial Class MainFrm
         Me.Label2.Anchor = CType((System.Windows.Forms.AnchorStyles.Top Or System.Windows.Forms.AnchorStyles.Right), System.Windows.Forms.AnchorStyles)
         Me.Label2.AutoSize = True
         Me.Label2.BackColor = System.Drawing.Color.Transparent
-        Me.Label2.Font = New System.Drawing.Font("Catamaran", 24.75!, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, CType(0, Byte))
+        Me.Label2.Font = New System.Drawing.Font("Microsoft Sans Serif", 24.75!, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, CType(0, Byte))
         Me.Label2.ForeColor = System.Drawing.Color.FromArgb(CType(CType(244, Byte), Integer), CType(CType(244, Byte), Integer), CType(CType(244, Byte), Integer))
         Me.Label2.Location = New System.Drawing.Point(9, 104)
         Me.Label2.Name = "Label2"
-        Me.Label2.Size = New System.Drawing.Size(163, 35)
+        Me.Label2.Size = New System.Drawing.Size(175, 38)
         Me.Label2.TabIndex = 1
         Me.Label2.Text = "XX:XX:XX"
         '
@@ -483,11 +483,11 @@ Partial Class MainFrm
         '
         Me.Label4.AutoSize = True
         Me.Label4.BackColor = System.Drawing.Color.Transparent
-        Me.Label4.Font = New System.Drawing.Font("Catamaran", 77.99999!, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, CType(0, Byte))
+        Me.Label4.Font = New System.Drawing.Font("Microsoft Sans Serif", 77.99999!, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, CType(0, Byte))
         Me.Label4.ForeColor = System.Drawing.Color.FromArgb(CType(CType(236, Byte), Integer), CType(CType(236, Byte), Integer), CType(CType(236, Byte), Integer))
         Me.Label4.Location = New System.Drawing.Point(218, 37)
         Me.Label4.Name = "Label4"
-        Me.Label4.Size = New System.Drawing.Size(362, 110)
+        Me.Label4.Size = New System.Drawing.Size(400, 118)
         Me.Label4.TabIndex = 3
         Me.Label4.Text = "XXXXX"
         '
@@ -496,11 +496,11 @@ Partial Class MainFrm
         Me.Label3.Anchor = CType((System.Windows.Forms.AnchorStyles.Top Or System.Windows.Forms.AnchorStyles.Right), System.Windows.Forms.AnchorStyles)
         Me.Label3.AutoSize = True
         Me.Label3.BackColor = System.Drawing.Color.Transparent
-        Me.Label3.Font = New System.Drawing.Font("Catamaran", 11.25!, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, CType(0, Byte))
+        Me.Label3.Font = New System.Drawing.Font("Microsoft Sans Serif", 11.25!, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, CType(0, Byte))
         Me.Label3.ForeColor = System.Drawing.Color.FromArgb(CType(CType(220, Byte), Integer), CType(CType(222, Byte), Integer), CType(CType(223, Byte), Integer))
         Me.Label3.Location = New System.Drawing.Point(13, 137)
         Me.Label3.Name = "Label3"
-        Me.Label3.Size = New System.Drawing.Size(62, 17)
+        Me.Label3.Size = New System.Drawing.Size(51, 18)
         Me.Label3.TabIndex = 4631
         Me.Label3.Text = "Label3"
         '
@@ -508,11 +508,11 @@ Partial Class MainFrm
         '
         Me.LB_Number_worker.AutoSize = True
         Me.LB_Number_worker.BackColor = System.Drawing.Color.Transparent
-        Me.LB_Number_worker.Font = New System.Drawing.Font("Catamaran", 11.0!, System.Drawing.FontStyle.Bold)
+        Me.LB_Number_worker.Font = New System.Drawing.Font("Microsoft Sans Serif", 11.0!, System.Drawing.FontStyle.Bold)
         Me.LB_Number_worker.ForeColor = System.Drawing.Color.White
         Me.LB_Number_worker.Location = New System.Drawing.Point(1, 0)
         Me.LB_Number_worker.Name = "LB_Number_worker"
-        Me.LB_Number_worker.Size = New System.Drawing.Size(18, 17)
+        Me.LB_Number_worker.Size = New System.Drawing.Size(17, 18)
         Me.LB_Number_worker.TabIndex = 4632
         Me.LB_Number_worker.Text = "0"
         '
@@ -541,7 +541,7 @@ Partial Class MainFrm
         'Label5
         '
         Me.Label5.BackColor = System.Drawing.Color.White
-        Me.Label5.Font = New System.Drawing.Font("Catamaran", 9.0!, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, CType(0, Byte))
+        Me.Label5.Font = New System.Drawing.Font("Microsoft Sans Serif", 9.0!, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, CType(0, Byte))
         Me.Label5.Location = New System.Drawing.Point(11, 10)
         Me.Label5.Name = "Label5"
         Me.Label5.Size = New System.Drawing.Size(275, 35)

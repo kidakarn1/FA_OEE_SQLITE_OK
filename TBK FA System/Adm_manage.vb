@@ -99,6 +99,9 @@ Public Class Adm_manage
         'msgBox("Not Permission")
     End Sub
     Private Sub Button3_Click_1(sender As Object, e As EventArgs) Handles pbOK.Click
+        If Not String.Equals(MainFrm.Label4.Text.Trim(), ComboBox1.Text.Trim(), StringComparison.OrdinalIgnoreCase) Then
+            MainFrm.InvalidateLineReadiness()
+        End If
         'If Backoffice_model.user_pd = "K1PD01" Then
         Panel_configLine.Visible = False
         Panel_configLine.Enabled = False

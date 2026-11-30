@@ -4,13 +4,15 @@ Imports System.Threading
 Imports System.IO.Ports
 Imports System.Web.Script.Serialization
 Public Class Sc
+    Private _checkEmpInFlight As Integer = 0
+    Private _acceptEmployeeSerial As Boolean = False
     Dim myPort As Array
-    Delegate Sub SetTextCallback(ByVal [text] As String)
     Private Sub Sc_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         Me.Enabled = True
         Me.Location = New Point(13, 95)
         myPort = IO.Ports.SerialPort.GetPortNames()
         Dim sc_type As String = MainFrm.lb_scanner_port.Text
+        _acceptEmployeeSerial = (MainFrm.lb_ctrl_sc_flg.Text = "emp")
         If sc_type = "USB" Or sc_type = "NO DEVICE" Then
             ''msgBox("Data")
         Else
@@ -46,24 +48,31 @@ Public Class Sc
         End If
     End Sub
     Private Sub SerialPort1_DataReceived(ByVal sender As Object, ByVal e As System.IO.Ports.SerialDataReceivedEventArgs) Handles SerialPort1.DataReceived
-        If MainFrm.lb_ctrl_sc_flg.Text = "emp" Then
-            ReceivedText(SerialPort1.ReadExisting())
-        End If
+        If Not _acceptEmployeeSerial Then Return
+        Try
+            Dim text As String = SerialPort1.ReadExisting()
+            If String.IsNullOrEmpty(text) OrElse IsDisposed OrElse Not IsHandleCreated Then Return
+            BeginInvoke(New MethodInvoker(Sub()
+                                              If Not IsDisposed AndAlso MainFrm.LineReadyForEmployee Then ReceivedText(text)
+                                          End Sub))
+        Catch ex As ObjectDisposedException
+            ' The port or form was closed while a scan was arriving.
+        Catch ex As InvalidOperationException
+        Catch ex As System.IO.IOException
+            Backoffice_model.LogPerformance("Employee.Scanner | PortReadFailed", 0)
+        End Try
     End Sub
     Private Sub ReceivedText(ByVal [text] As String)
-        If Me.TextBox2.InvokeRequired Then
-            Dim x As New SetTextCallback(AddressOf ReceivedText)
-            Me.Invoke(x, New Object() {(text)})
-        Else
-            Me.TextBox2.Text &= [text]
-            If MainFrm.lb_ctrl_sc_flg.Text = "emp" Then
-                If MainFrm.lb_scanner_port.Text IsNot "USB" And Trim(TextBox2.Text.Count) = 6 Then
+        If System.Threading.Interlocked.CompareExchange(_checkEmpInFlight, 0, 0) <> 0 Then Return
+        Me.TextBox2.Text &= [text]
+        If MainFrm.lb_ctrl_sc_flg.Text = "emp" Then
+            If MainFrm.lb_scanner_port.Text IsNot "USB" And Trim(TextBox2.Text.Count) = 6 Then
                     BeginInvoke(Sub()
                                     TextBox2.Text = TextBox2.Text.Substring(0, 5)
                                     TextBox2.Text = TextBox2.Text.ToUpper()
                                     checkEmp()
                                 End Sub)
-                Else
+            Else
                     ''msgBox("Incorrected")
                     'msgBox("Please scan employee card only!!!")
                     TextBox2.Text = ""
@@ -73,9 +82,8 @@ Public Class Sc
                     If numPrd > 0 Then
                         List_Emp.Button2.Enabled = True
                     End If
-                End If
-                'SerialPort1.Close()
             End If
+            'SerialPort1.Close()
         End If
         'SerialPort1.Close()
     End Sub
@@ -101,10 +109,35 @@ Public Class Sc
     Private Sub PictureBox2_Click_1(sender As Object, e As EventArgs) Handles PictureBox2.Click
 
     End Sub
-    Public Sub checkEmp()
+    Public Async Sub checkEmp(Optional refreshMaxManPower As Boolean = False)
 recheck:
+        If System.Threading.Interlocked.CompareExchange(_checkEmpInFlight, 1, 0) <> 0 Then
+            Backoffice_model.LogPerformance("Employee.Check | DoubleScanSkipped", 0)
+            Return
+        End If
+        Dim watch As System.Diagnostics.Stopwatch = System.Diagnostics.Stopwatch.StartNew()
+        Dim lineAtCheck As String = String.Empty
+        Dim lineVersionAtCheck As Integer = -1
         Try
-            If My.Computer.Network.Ping(Backoffice_model.svp_ping) Then
+            If Not MainFrm.LineReadyForEmployee Then
+                Backoffice_model.LogPerformance("Employee.Check | LineNotReady | MainEnabled=" & MainFrm.Enabled.ToString(), watch.ElapsedMilliseconds)
+                MessageBox.Show("Line data is not ready. Return to the main menu and press Production to retry initialization.",
+                                "Line not ready", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Return
+            End If
+            lineAtCheck = MainFrm.Label4.Text
+            lineVersionAtCheck = MainFrm.LineReadinessVersion
+            TextBox2.Enabled = False
+            Backoffice_model.LogPerformance("Employee.Check | Begin | LineReady=True", 0)
+            If refreshMaxManPower Then
+                Dim maxManPowerForLine = Await System.Threading.Tasks.Task.Run(Function() New Backoffice_model().Get_MaxManPower(lineAtCheck))
+                If Not MainFrm.IsLineReadyForEmployee(lineAtCheck, lineVersionAtCheck) Then Return
+                List_Emp.MaxManPower = maxManPowerForLine
+            End If
+            Dim pingOk As Boolean = Await System.Threading.Tasks.Task.Run(Function() My.Computer.Network.Ping(Backoffice_model.svp_ping))
+            If Not MainFrm.IsLineReadyForEmployee(lineAtCheck, lineVersionAtCheck) Then Return
+            Backoffice_model.LogPerformance("Employee.Check | Ping=" & pingOk.ToString(), watch.ElapsedMilliseconds)
+            If pingOk Then
                 Dim total = List_Emp.ListView1.Items.Count
                 If total < List_Emp.MaxManPower Then
                     TextBox2.Text = TextBox2.Text.ToUpper()
@@ -137,7 +170,13 @@ recheck:
                         TextBox2.Text = TextBox2.Text.ToUpper().Trim
                         If TextBox2.Text.Length = 5 Then
                             TextBox2.Text = TextBox2.Text.ToUpper()
-                            Dim LoadSQL = Backoffice_model.chk_user_skill_line(Trim(TextBox2.Text), MainFrm.Label4.Text)
+                            Dim employeeCode As String = Trim(TextBox2.Text)
+                            Dim LoadSQL = Await System.Threading.Tasks.Task.Run(Function() Backoffice_model.chk_user_skill_line(employeeCode, lineAtCheck))
+                            Backoffice_model.LogPerformance("Employee.Check | PermissionReturned", watch.ElapsedMilliseconds)
+                            If Not MainFrm.IsLineReadyForEmployee(lineAtCheck, lineVersionAtCheck) Then
+                                Backoffice_model.LogPerformance("Employee.Check | LineChangedDuringPermission", watch.ElapsedMilliseconds)
+                                Return
+                            End If
                             Dim chkUser As Boolean = True
                             'Dim sk_user As New ArrayList
                             Dim emp_name As String
@@ -269,29 +308,45 @@ recheck:
                         End If
                     End If
                 Else
-                    Dim bf = New Backoffice_model
-                    List_Emp.MaxManPower = bf.Get_MaxManPower(MainFrm.Label4.Text)
+                    Dim maxManPowerForLine = Await System.Threading.Tasks.Task.Run(Function() New Backoffice_model().Get_MaxManPower(lineAtCheck))
+                    If Not MainFrm.IsLineReadyForEmployee(lineAtCheck, lineVersionAtCheck) Then Return
+                    List_Emp.MaxManPower = maxManPowerForLine
                     MsgBox("ไลน์นี้มีพนักงานเดินไลน์ได้ " & List_Emp.MaxManPower & " คนเท่านั้น")
                 End If
             Else
                 load_show.Show()
-                Dim bf = New Backoffice_model
-                List_Emp.MaxManPower = bf.Get_MaxManPower(MainFrm.Label4.Text)
+                Dim maxManPowerForLine = Await System.Threading.Tasks.Task.Run(Function() New Backoffice_model().Get_MaxManPower(lineAtCheck))
+                If Not MainFrm.IsLineReadyForEmployee(lineAtCheck, lineVersionAtCheck) Then Return
+                List_Emp.MaxManPower = maxManPowerForLine
+                If load_show.Visible Then load_show.Hide()
+                List_Emp.Enabled = True
+                Backoffice_model.LogPerformance("Employee.Check | NetworkUnavailable | UIReleased", watch.ElapsedMilliseconds)
             End If
         Catch ex As Exception
-            load_show.Show()
-            Dim bf = New Backoffice_model
-            List_Emp.MaxManPower = bf.Get_MaxManPower(MainFrm.Label4.Text)
+            Backoffice_model.LogPerformance("Employee.Check | Failed | " & ex.GetType().Name, watch.ElapsedMilliseconds)
+            Try
+                If load_show.Visible Then load_show.Hide()
+                List_Emp.Enabled = True
+                Me.Enabled = True
+            Catch
+            End Try
+        Finally
+            System.Threading.Interlocked.Exchange(_checkEmpInFlight, 0)
+            Try
+                If Not MainFrm.IsLineReadyForEmployee(lineAtCheck, lineVersionAtCheck) Then
+                    If load_show.Visible Then load_show.Hide()
+                    List_Emp.Enabled = True
+                End If
+                TextBox2.Enabled = True
+                Backoffice_model.LogPerformance("Employee.Check | End | ScannerEnabled=" & Me.Enabled.ToString(), watch.ElapsedMilliseconds)
+            Catch
+            End Try
         End Try
     End Sub
     Private Sub TextBox2_KeyDown(ByVal sender As Object, ByVal e As System.Windows.Forms.KeyEventArgs) Handles TextBox2.KeyDown
         Try
-            If My.Computer.Network.Ping(Backoffice_model.svp_ping) Then
-                If e.KeyCode = Keys.Enter Then
-                    Dim back = New Backoffice_model
-                    List_Emp.MaxManPower = back.Get_MaxManPower(MainFrm.Label4.Text)
-                    checkEmp()
-                End If
+            If e.KeyCode = Keys.Enter Then
+                checkEmp(True)
             End If
         Catch ex As Exception
             load_show.Show()

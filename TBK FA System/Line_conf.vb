@@ -340,6 +340,9 @@ Public Class Line_conf
         Dim LoadSQL As String
         Dim pd As String = ComboBox3.Items(ComboBox3.SelectedIndex)
         Dim line_cd As String = ComboBox2.Text
+        If Not String.Equals(MainFrm.Label4.Text.Trim(), line_cd.Trim(), StringComparison.OrdinalIgnoreCase) Then
+            MainFrm.InvalidateLineReadiness()
+        End If
         Dim count_type As String = type_counter.Text
         Dim cavity As String = combo_cavity.Text
         Dim scanner_port As String = scanner.Text

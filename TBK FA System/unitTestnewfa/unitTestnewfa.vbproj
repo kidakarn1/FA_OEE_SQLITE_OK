@@ -126,6 +126,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="UnitTest1.vb" />
+    <Compile Include="UiLineReadinessTests.vb" />
     <Compile Include="My Project\AssemblyInfo.vb" />
     <Compile Include="My Project\Application.Designer.vb">
       <AutoGen>True</AutoGen>
@@ -165,7 +166,7 @@
     <None Include="Standard Config Files\Synthesis.ControlPanel.IdentityServer.config.disabled" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\TBK FA System\TBK FA System.vbproj">
+    <ProjectReference Include="..\TBK FA System.vbproj">
       <Project>{98eda25f-4115-40ab-bfb1-fb93aa6ac7c3}</Project>
       <Name>TBK FA System</Name>
     </ProjectReference>

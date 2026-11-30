@@ -2785,7 +2785,11 @@ where
             SQLConn.ConnectionString = sqlConnect 'Set the Connection String
             SQLConn.Open()
             SQLCmd.Connection = SQLConn
-            SQLCmd.CommandText = "SELECT * FROM tag_print_detail WHERE wi = '" & wi & "' and seq_no = '" & seq_plan & "' and box_no = '" & seq_box1 & "' AND TRIM(SUBSTRING(qr_detail, 53, 6)) = '" & qty & "'"
+            SQLCmd.CommandText = "SELECT TOP 1 * FROM tag_print_detail WHERE wi = @wi and seq_no = @seq and box_no = @box AND TRIM(SUBSTRING(qr_detail, 53, 6)) = @qty AND flg_control <> '2' ORDER BY id DESC"
+            SQLCmd.Parameters.Add("@wi", SqlDbType.VarChar, 100).Value = Convert.ToString(wi)
+            SQLCmd.Parameters.Add("@seq", SqlDbType.VarChar, 50).Value = Convert.ToString(seq_plan)
+            SQLCmd.Parameters.Add("@box", SqlDbType.Int).Value = seq_box1
+            SQLCmd.Parameters.Add("@qty", SqlDbType.VarChar, 20).Value = Convert.ToString(qty)
             ' ''Console.WriteLine("update===>" & SQLCmd.CommandText)
             reader = SQLCmd.ExecuteReader()
             Dim print_count As Integer = 0
@@ -2809,6 +2813,7 @@ where
             SQLConn.Close()
             load_show.Show()
             'Application.Exit()
+            Throw
         End Try
     End Function
     Public Shared Function get_information()
@@ -4029,6 +4034,8 @@ where
             SQLConn.Close()
             SQLConn = Nothing
         Catch ex As Exception
+            CloseLotNgDiagnostic.Mark("WORK_COMPLETE_EXCEPTION", 0,
+                Function() "WI=" & CloseLotNgDiagnostic.Clean(wi), Nothing, ex)
             SQLConn.Close()
             load_show.Show()
         End Try
@@ -4249,6 +4256,7 @@ where
         End Try
     End Function
     Public Shared Function update_data_new_qr_detail(qr_code As String)
+        If String.IsNullOrWhiteSpace(qr_code) Then Throw New ArgumentException("QR code is required.", NameOf(qr_code))
         Dim reader As SqlDataReader
         Dim SQLConn As New SqlConnection() 'The SQL Connection
         Dim SQLCmd As New SqlCommand()
@@ -4256,7 +4264,8 @@ where
             SQLConn.ConnectionString = sqlConnect 'Set the Connection String
             SQLConn.Open()
             SQLCmd.Connection = SQLConn
-            SQLCmd.CommandText = "select count(id) as c_id from tag_print_detail where qr_detail = '" & qr_code & "'"
+            SQLCmd.CommandText = "select count(id) as c_id from tag_print_detail where qr_detail = @qr"
+            SQLCmd.Parameters.Add("@qr", SqlDbType.VarChar, -1).Value = qr_code
             ''Console.WriteLine("SQLCmd.CommandText===>" & SQLCmd.CommandText)
             Dim LoadSQL As SqlDataReader = SQLCmd.ExecuteReader()
             Dim check_status As Integer = 0
@@ -4270,7 +4279,9 @@ where
             Dim plan_seq2 As String = "NO_DATA"
             Dim shift2 As String = "NO_DATA"
             If check_status = 0 Then
-                SQLCmd.CommandText = "select * from tag_print_detail_genarate where new_qr_detail = '" & qr_code & "'"
+                SQLCmd.Parameters.Clear()
+                SQLCmd.CommandText = "select * from tag_print_detail_genarate where new_qr_detail = @qr"
+                SQLCmd.Parameters.Add("@qr", SqlDbType.VarChar, -1).Value = qr_code
                 Dim LoadSQL2 As SqlDataReader = SQLCmd.ExecuteReader()
                 While LoadSQL2.Read()
                     wi2 = LoadSQL2("wi").ToString()
@@ -4283,9 +4294,10 @@ where
                 Dim arr_item_cd = qr_detailss2.Substring(19).Split(" ")
                 Dim item_cd As String = arr_item_cd(0)
                 Insert_tag_print(wi2, qr_detailss2, box_no2, 1, plan_seq2, shift2, "", item_cd, pwi_id, "", 0, "Next process ", 1)
-                SQLCmd.CommandText = "update tag_print_detail_genarate set flg_print = '0' where new_qr_detail = '" & qr_code & "'"
-                reader = SQLCmd.ExecuteReader()
-                reader.Close()
+                SQLCmd.Parameters.Clear()
+                SQLCmd.CommandText = "update tag_print_detail_genarate set flg_print = '0' where new_qr_detail = @qr"
+                SQLCmd.Parameters.Add("@qr", SqlDbType.VarChar, -1).Value = qr_code
+                SQLCmd.ExecuteNonQuery()
             Else
                 Dim wi3 As String = "NO_DATA"
                 Dim qr_detailss3 As String = "NO_DATA"
@@ -4294,18 +4306,22 @@ where
                 Dim shift3 As String = "NO_DATA"
                 Dim seq_box3 As String = "NO_DATA"
                 Dim qty As String = "NODATA"
-                SQLCmd.CommandText = "select * from tag_print_detail_genarate where new_qr_detail = '" & qr_code & "'"
+                SQLCmd.Parameters.Clear()
+                SQLCmd.CommandText = "select * from tag_print_detail_genarate where new_qr_detail = @qr"
+                SQLCmd.Parameters.Add("@qr", SqlDbType.VarChar, -1).Value = qr_code
                 Dim LoadSQL3 As SqlDataReader = SQLCmd.ExecuteReader()
                 While LoadSQL3.Read()
                     wi3 = LoadSQL3("wi").ToString()
                     seq_box3 = LoadSQL3("box_no").ToString()
                     qr_detailss3 = LoadSQL3("new_qr_detail").ToString()
                     seq_plan3 = qr_detailss3.Substring(95, 3)
-                    qty = Trim(seq_plan3.Substring(52, 6))
+                    qty = Trim(qr_detailss3.Substring(52, 6))
                 End While
                 LoadSQL3.Close()
                 If wi3 = "NO_DATA" Then
-                    SQLCmd.CommandText = "select * from tag_print_detail where qr_detail = '" & qr_code & "'"
+                    SQLCmd.Parameters.Clear()
+                    SQLCmd.CommandText = "select TOP 1 * from tag_print_detail where qr_detail = @qr and flg_control <> '2' ORDER BY id DESC"
+                    SQLCmd.Parameters.Add("@qr", SqlDbType.VarChar, -1).Value = qr_code
                     Dim LoadSQL1 As SqlDataReader = SQLCmd.ExecuteReader()
                     Dim wi4 As String = "NODATA"
                     Dim box_no4 As String = "NODATA"
@@ -4326,9 +4342,11 @@ where
                 End If
             End If
         Catch
+            Throw
         End Try
     End Function
     Public Shared Function update_data_new_qr_detail_main(qr_code As String)
+        If String.IsNullOrWhiteSpace(qr_code) Then Throw New ArgumentException("QR code is required.", NameOf(qr_code))
         Dim reader As SqlDataReader
         Dim SQLConn As New SqlConnection() 'The SQL Connection
         Dim SQLCmd As New SqlCommand()
@@ -4336,7 +4354,8 @@ where
             SQLConn.ConnectionString = sqlConnect 'Set the Connection String
             SQLConn.Open()
             SQLCmd.Connection = SQLConn
-            SQLCmd.CommandText = "select * from tag_print_detail_main where tag_qr_detail = '" & qr_code & "'"
+            SQLCmd.CommandText = "select TOP 1 * from tag_print_detail_main where tag_qr_detail = @qr and flg_control <> '2' ORDER BY tag_id DESC"
+            SQLCmd.Parameters.Add("@qr", SqlDbType.VarChar, -1).Value = qr_code
             Dim LoadSQL1 As SqlDataReader = SQLCmd.ExecuteReader()
             Dim id As String = ""
             While LoadSQL1.Read()
@@ -4345,7 +4364,7 @@ where
             LoadSQL1.Close()
             ins_log_print(MainFrm.Label4.Text, "3", id)
         Catch
-            'msgBox("error function update_data_new_qr_detail_main == ")
+            Throw
         End Try
     End Function
     Public Shared Function get_tag_reprint_detail_genarate(wi As String)
@@ -5227,7 +5246,11 @@ re_insert_data:
         End Try
     End Function
     Public Shared Async Function updated_data_to_dbsvr(parentForm As Form, statusCheckData As String) As Task
-        If Not Await semTransfer.WaitAsync(0) Then Exit Function ' ป้องกันเรียกซ้ำ
+        If Not Await semTransfer.WaitAsync(0) Then
+            CloseLotNgDiagnostic.Mark("SYNC_BUSY", 0,
+                Function() "StatusCheck=" & CloseLotNgDiagnostic.Clean(statusCheckData), parentForm)
+            Exit Function ' ป้องกันเรียกซ้ำ
+        End If
         Try
             Await ResetTransferTimeout() ' ← ✅ เรียกที่นี่ 
             Await updated_data_to_dbsvr_main(parentForm, statusCheckData)
@@ -5284,6 +5307,8 @@ re_insert_data:
 
         Catch ex As Exception
             ' TODO: Logging
+            CloseLotNgDiagnostic.Mark("SYNC_INTERNAL_EXCEPTION", 0,
+                Function() "StatusCheck=" & CloseLotNgDiagnostic.Clean(statusCheckData), parentForm, ex)
         Finally
             If objTransferData IsNot Nothing AndAlso objTransferData.IsHandleCreated Then
                 objTransferData.Invoke(Sub()
@@ -5912,6 +5937,10 @@ recheck:
 
     Public Shared Function Insert_prd_close_lot(wi_plan As String, line_cd As String, item_cd As String, plan_qty As Integer, act_qty As Integer, seq_no As Integer, shift_prd As String, manpower_no As Integer, st_time As DateTime, end_time As DateTime, lot_no As String, comp_flg As String, transfer_flg As String, del_flg As String, prd_flg As String, close_lot_flg As String, avarage_eff As Double, avarage_act_prd_time As Double)
         If wi_plan <> "Label41" Then
+            Dim sqlStarted = CloseLotNgDiagnostic.StartStage()
+            Dim sqlRetryCount As Integer = 0
+            CloseLotNgDiagnostic.Mark("CLOSE_LOT_SQL_START", sqlStarted,
+                Function() "WI=" & CloseLotNgDiagnostic.Clean(wi_plan) & " SEQ=" & seq_no.ToString() & " LOT=" & CloseLotNgDiagnostic.Clean(lot_no))
             Dim currdated As String = DateTime.Now.ToString("yyyy/MM/dd H:mm:ss")
             Dim reader As SqlDataReader
             Dim SQLConn As New SqlConnection() 'The SQL Connection
@@ -5932,9 +5961,16 @@ recheck:
                 SQLCmd.Connection = SQLConn
                 SQLCmd.CommandText = "INSERT INTO production_actual (wi,line_cd,item_cd,plan_qty,act_qty,seq_no,shift_prd,manpower_no,prd_st_date,prd_st_time,prd_end_date,prd_end_time,lot_no,comp_flg,transfer_flg,del_flg,updated_date,prd_flg,close_lot_flg,avarage_eff,avarage_act_prd_time) VALUES ('" & wi_plan & "','" & line_cd & "','" & item_cd & "','" & plan_qty & "','" & act_qty & "','" & seq_no & "','" & shift_prd & "','" & manpower_no & "','" & st_datetime2 & "','" & st_time2 & "','" & end_datetime2 & "','" & end_time2 & "','" & lot_no & "','" & comp_flg & "','" & transfer_flg & "','" & del_flg & "','" & currdated & "','" & prd_flg & "','" & close_lot_flg & "','" & avarage_eff & "','" & avarage_act_prd_time & "')"
                 reader = SQLCmd.ExecuteReader()
+                CloseLotNgDiagnostic.Mark("CLOSE_LOT_SQL_END", sqlStarted,
+                    Function() "WI=" & CloseLotNgDiagnostic.Clean(wi_plan) & " Result=EXECUTE_RETURNED_NOT_COMMIT_PROOF RetryCount=" & sqlRetryCount.ToString())
                 SQLConn.Close()
                 Return True
             Catch ex As Exception
+                sqlRetryCount += 1
+                If CloseLotNgDiagnostic.Enabled AndAlso CloseLotNgDiagnostic.ShouldLogRetry(sqlRetryCount) Then
+                    CloseLotNgDiagnostic.Mark("CLOSE_LOT_SQL_RETRY", sqlStarted,
+                        Function() "WI=" & CloseLotNgDiagnostic.Clean(wi_plan) & " RetryCount=" & sqlRetryCount.ToString(), Nothing, ex)
+                End If
                 'msgBox("MSSQL Database connect failed. Please contact PC System [Function Insert_prd_close_lot]", ex.Message)
                 SQLConn.Close()
                 GoTo recheck

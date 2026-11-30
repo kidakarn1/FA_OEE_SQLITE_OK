@@ -52,6 +52,10 @@ Public Class Working_Pro
     ' This is not Production Actual and is cleared when the WI changes.
     Private _normalPackagingRebaseActive As Boolean = False
     Private _normalPackagingRebaseWi As String = String.Empty
+    ' Diagnostic identity only; packaging decisions still use the existing WI rule.
+    Private _diagnosticRebasePwi As String = String.Empty
+    Private _diagnosticRebaseSeq As String = String.Empty
+    Private _diagnosticRebaseLot As String = String.Empty
     Private _normalPackagingActualBaseline As Integer = 0
     Private _normalPackagingGoodBaseline As Integer = 0
     Private _normalAcceptedReworkPackagingQuantity As Integer = 0
@@ -520,6 +524,18 @@ Public Class Working_Pro
              CInt(Val(Label6.Text)) < _deferredSourceExpectedActual OrElse
              CInt(Val(lb_good.Text)) < _deferredSourceExpectedGood) Then Return
         Dim oldRecoveryHandedOff As Boolean = False
+        Dim diagnosticPrintOrigin As String = If(String.Equals(statusPrint, "CloseLot", StringComparison.OrdinalIgnoreCase),
+                                                  "NORMAL_CLOSE_LOT", "NORMAL")
+        Try
+            If IsResumedPartialCloseLotTag() Then
+                diagnosticPrintOrigin = "PARTIAL_CONTINUE"
+            ElseIf IsResumeContextForCurrentWi() AndAlso Not _resumeContext.SourceBoxCompleted AndAlso
+                   CInt(Val(GoodQty)) >= CInt(Val(Label27.Text)) Then
+                diagnosticPrintOrigin = "FULL_CONTINUE"
+            End If
+        Catch
+            ' Diagnostic classification must not change print behavior.
+        End Try
         If Interlocked.Exchange(flg_tag_print, 1) = 1 Then
             ' มีงานกำลังพิมพ์อยู่
             Return
@@ -647,6 +663,7 @@ Public Class Working_Pro
 
                     ' ===== พิมพ์แบบ synchronous (กัน race) =====
                     If _oldRecoveryFullPending Then _oldRecoveryFullPrintSubmitted = True
+                    LogCloseLotDiagnostic("PRINT_REQUEST", diagnosticPrintOrigin & " PrintedBox=" & currentBox.ToString())
                     pd.Print()
                 End Using
                 If _oldRecoveryFullPending AndAlso Not _continueTagPersistenceFailed Then
@@ -658,6 +675,7 @@ Public Class Working_Pro
             ElseIf check_tag_type = "2" Then
                 Try
                     Backoffice_model.flg_cat_layout_line = "2"
+                    LogCloseLotDiagnostic("PRINT_REQUEST", diagnosticPrintOrigin & " BatchBox=" & Trim(Label_bach.Text))
                     print_back.print()
                 Catch ex As Exception
                     Console.WriteLine("Print Back ข้อผิดพลาดในการพิมพ์: " & ex.Message)
@@ -2327,6 +2345,8 @@ Public Class Working_Pro
         lb_qty_for_box.Text = selected.Quantity.ToString()
         lb_box_count.Text = Math.Max(0, _resumeContext.CurrentBoxNo - 1).ToString()
         If check_tag_type = "2" Then Label_bach.Text = Math.Max(0, _resumeContext.CurrentBoxNo - 1).ToString()
+        LogCloseLotDiagnostic("CONTINUE_START", "SourceTagId=" & selected.TagId.ToString() &
+            " SourceQty=" & selected.Quantity.ToString())
         LogTransferTrace("CONTINUE SELECTED | SourceTagId=" & selected.TagId.ToString() &
                          " | SourceWi=" & _resumeContext.SourceWiAtResume &
                          " | SourceQty=" & selected.Quantity.ToString() &
@@ -5499,10 +5519,14 @@ outNet:
                         backendTagId,
                         completeReason,
                         alreadyCompleted)
+                    LogCloseLotDiagnostic("COMPLETE_RESPONSE", "Success=" & completeOk.ToString() &
+                        " TagId=" & backendTagId.ToString() & " AlreadyCompleted=" & alreadyCompleted.ToString())
 
                     If completeOk AndAlso backendTagId > 0 Then
                         insertedTagId = backendTagId
                         _continueTagPersistenceFailed = False
+                        LogCloseLotDiagnostic("COMPLETE_COMMITTED", "TagId=" & insertedTagId.ToString() &
+                            " AlreadyCompleted=" & alreadyCompleted.ToString())
                         LogTransferTrace("DURABLE COMPLETE SUCCESS | TagId=" & insertedTagId.ToString() & " | AlreadyCompleted=" & alreadyCompleted.ToString())
                     Else
                         ' Fail closed: keep durable context, do not reset, do not insert blind tags
@@ -8246,6 +8270,8 @@ outNet:
         Dim overflow As Integer = Math.Max(0, sourceGoodContribution - sourceRemaining)
 
         ApplyNormalPackagingRebase(_resumeContext.NormalBoxQuantityBeforeResume, overflow)
+        LogCloseLotDiagnostic("AFTER_REBASE", "SourceRemaining=" & sourceRemaining.ToString() &
+            " SourceGoodContribution=" & sourceGoodContribution.ToString() & " Overflow=" & overflow.ToString())
     End Sub
 
     Private Sub ApplyNormalPackagingRebase(normalBoxQuantity As Integer, overflow As Integer)
@@ -8254,6 +8280,9 @@ outNet:
         _normalPackagingGoodBaseline = Math.Max(0, CInt(Val(lb_good.Text)) - overflow)
         _normalAcceptedReworkPackagingQuantity = 0
         _normalPackagingRebaseWi = Trim(wi_no.Text)
+        _diagnosticRebasePwi = Trim(pwi_id)
+        _diagnosticRebaseSeq = Trim(Label22.Text)
+        _diagnosticRebaseLot = Trim(Label18.Text)
         _normalPackagingRebaseActive = Not String.IsNullOrWhiteSpace(_normalPackagingRebaseWi)
         lb_qty_for_box.Text = _resumeNormalBoxQuantityAtRebase.ToString()
     End Sub
@@ -8268,6 +8297,9 @@ outNet:
     Private Sub ClearNormalPackagingRebase()
         _normalPackagingRebaseActive = False
         _normalPackagingRebaseWi = String.Empty
+        _diagnosticRebasePwi = String.Empty
+        _diagnosticRebaseSeq = String.Empty
+        _diagnosticRebaseLot = String.Empty
         _normalPackagingActualBaseline = 0
         _normalPackagingGoodBaseline = 0
         _normalAcceptedReworkPackagingQuantity = 0
@@ -8399,6 +8431,46 @@ outNet:
     <System.Diagnostics.Conditional("DEBUG")>
     Private Sub LogTransferTrace(message As String)
         System.Diagnostics.Debug.WriteLine("[TRANSFER] " & message)
+    End Sub
+
+    ' Set FA_CLOSELOT_DIAG=1 for this process to collect local, read-only diagnostics.
+    ' A logging failure must never stop production or printing.
+    Public Sub LogCloseLotDiagnostic(stage As String, decision As String,
+                                     Optional packagingGood As String = "-",
+                                     Optional resultMod As String = "-")
+        Try
+            If Not String.Equals(Environment.GetEnvironmentVariable("FA_CLOSELOT_DIAG"), "1", StringComparison.Ordinal) Then Return
+            Dim rebaseMismatch As Boolean = _normalPackagingRebaseActive AndAlso
+                (Not String.Equals(Trim(wi_no.Text), _normalPackagingRebaseWi, StringComparison.OrdinalIgnoreCase) OrElse
+                 Not String.Equals(Trim(pwi_id), _diagnosticRebasePwi, StringComparison.OrdinalIgnoreCase) OrElse
+                 Not String.Equals(Trim(Label22.Text), _diagnosticRebaseSeq, StringComparison.OrdinalIgnoreCase) OrElse
+                 Not String.Equals(Trim(Label18.Text), _diagnosticRebaseLot, StringComparison.OrdinalIgnoreCase))
+            Dim line As String = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture) &
+                " [CLOSELOT_DIAG] Stage=" & stage & " Decision=" & decision &
+                " WI=" & Trim(wi_no.Text) & " PWI=" & Trim(pwi_id) &
+                " SEQ=" & Trim(Label22.Text) & " LOT=" & Trim(Label18.Text) &
+                " BOX=" & Trim(lb_box_count.Text) & " ResumeBox=" & _resumeContext.CurrentBoxNo.ToString() &
+                " LbQtyForBox=" & Trim(lb_qty_for_box.Text) &
+                " NormalBoxBeforeResume=" & _resumeContext.NormalBoxQuantityBeforeResume.ToString() &
+                " RebaseActive=" & _normalPackagingRebaseActive.ToString() &
+                " RebaseWI=" & _normalPackagingRebaseWi &
+                " RebasePWI=" & _diagnosticRebasePwi &
+                " RebaseSEQ=" & _diagnosticRebaseSeq &
+                " RebaseLOT=" & _diagnosticRebaseLot &
+                " RebaseIdentityMismatch=" & rebaseMismatch.ToString() &
+                " RebaseBoxBase=" & _resumeNormalBoxQuantityAtRebase.ToString() &
+                " GoodBaseline=" & _normalPackagingGoodBaseline.ToString() &
+                " LbGood=" & Trim(lb_good.Text) &
+                " AcceptedRework=" & _normalAcceptedReworkPackagingQuantity.ToString() &
+                " Snp=" & Trim(Label27.Text) &
+                " PackagingGood=" & packagingGood & " ResultMod=" & resultMod
+            Dim folder As String = IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FA_OEE_SQLITE_OK")
+            IO.Directory.CreateDirectory(folder)
+            IO.File.AppendAllText(IO.Path.Combine(folder, "close-lot-diagnostic.log"),
+                                  line.Replace(vbCr, " ").Replace(vbLf, " ") & Environment.NewLine)
+        Catch
+            ' Diagnostics are optional; keep the existing production workflow running.
+        End Try
     End Sub
 
     Private Sub LogCrashRecovery(message As String)

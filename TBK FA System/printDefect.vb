@@ -85,18 +85,31 @@ Public Class printDefect
         Dim retryCount As Integer = 0
         Dim maxRetries As Integer = 1000
         Dim success As Boolean = False
+        Dim queryStarted = CloseLotNgDiagnostic.StartStage()
+        CloseLotNgDiagnostic.Mark("DEFECT_QUERY_START", queryStarted,
+            Function() "WI=" & CloseLotNgDiagnostic.Clean(lwi) & " SEQ=" & CloseLotNgDiagnostic.Clean(lSeq) &
+                " LOT=" & CloseLotNgDiagnostic.Clean(lLot) & " Part=" & CloseLotNgDiagnostic.Clean(lPartno) &
+                " Kind=" & If(lItemtype = "1", "FG", "CHILD") & " DefectType=" & CloseLotNgDiagnostic.Clean(sDefect))
         Do
             rs = Await mdsqlite.mGetDatadefectcodeprint(lwi, lLot, lSeq, lPartno, sDefect)
             If rs <> "0" Then
                 success = True
+                CloseLotNgDiagnostic.Mark("DEFECT_QUERY_END", queryStarted,
+                    Function() "Part=" & CloseLotNgDiagnostic.Clean(lPartno) & " Result=FOUND RetryCount=" & retryCount.ToString())
                 Exit Do
             End If
             retryCount += 1
+            If CloseLotNgDiagnostic.Enabled AndAlso CloseLotNgDiagnostic.ShouldLogRetry(retryCount) Then
+                CloseLotNgDiagnostic.Mark("DEFECT_RETRY", queryStarted,
+                    Function() "Part=" & CloseLotNgDiagnostic.Clean(lPartno) & " RetryCount=" & retryCount.ToString())
+            End If
             ' Threading.Thread.Sleep(1000) ' รอ 1 วินาทีแล้วลองใหม่
             Await Task.Delay(1000)
 
         Loop While retryCount < maxRetries
         If Not success Then
+            CloseLotNgDiagnostic.Mark("DEFECT_QUERY_END", queryStarted,
+                Function() "Part=" & CloseLotNgDiagnostic.Clean(lPartno) & " Result=NOT_FOUND RetryCount=" & retryCount.ToString())
             ' 'msgBox("❌ ไม่พบข้อมูล defect หรือ network ไม่พร้อมหลังจากพยายาม " & maxRetries & " ครั้ง", 'msgBoxStyle.Critical)
             printReady = False
             Exit Function
@@ -109,7 +122,19 @@ Public Class printDefect
         ' ✅ พิมพ์
         Await WaitForNetworkWithPopup()
         Console.WriteLine("LOAD")
-        PrintDocument1.Print()
+        Dim printStarted = CloseLotNgDiagnostic.StartStage()
+        CloseLotNgDiagnostic.Mark("DEFECT_PRINT_REQUEST", printStarted,
+            Function() "WI=" & CloseLotNgDiagnostic.Clean(lwi) & " SEQ=" & CloseLotNgDiagnostic.Clean(lSeq) &
+                " LOT=" & CloseLotNgDiagnostic.Clean(lLot) & " Part=" & CloseLotNgDiagnostic.Clean(lPartno))
+        Try
+            PrintDocument1.Print()
+            CloseLotNgDiagnostic.Mark("PRINT_RETURN", printStarted,
+                Function() "Part=" & CloseLotNgDiagnostic.Clean(lPartno) & " Result=PRINT_CALL_RETURNED_NOT_PHYSICAL_OUTPUT")
+        Catch printError As Exception
+            CloseLotNgDiagnostic.Mark("PRINT_EXCEPTION", printStarted,
+                Function() "Part=" & CloseLotNgDiagnostic.Clean(lPartno), Nothing, printError)
+            Throw
+        End Try
         Console.WriteLine("LOAD end")
     End Function
     Public Function getPlant(phase)

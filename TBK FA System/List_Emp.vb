@@ -4,6 +4,11 @@ Public Class List_Emp
     Public MaxManPower As Integer = 0
     Public Shared S_index As Integer = 0
     Private Sub Button1_Click(sender As Object, e As EventArgs) Handles Button1.Click
+        If Not MainFrm.LineReadyForEmployee Then
+            MessageBox.Show("Line data is not ready. Press Production on the main menu to retry initialization.",
+                            "Line not ready", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return
+        End If
         Dim i = ListView1.Items.Count
         If i >= MaxManPower Then
             'msgBox("ไลน์นี้มีพนักงานเดินไลน์ได้ " & MaxManPower & " คนเท่านั้น")

@@ -9,6 +9,59 @@ Imports Microsoft.Web.WebView2.WinForms
 Public Class MainFrm
     Private WithEvents WebViewEmergency As WebView2
     Private Shared _productionStartFlowActive As Integer
+    Private _lineReadyForEmployee As Boolean = False
+    Private _readyLineCode As String = String.Empty
+    Private _lineReadinessVersion As Integer = 0
+    Private Const StartupWaitLimitSeconds As Integer = 30
+    Public ReadOnly Property LineReadyForEmployee As Boolean
+        Get
+            Return _lineReadyForEmployee AndAlso Not String.IsNullOrWhiteSpace(_readyLineCode) AndAlso
+                   String.Equals(_readyLineCode, Label4.Text.Trim(), StringComparison.OrdinalIgnoreCase)
+        End Get
+    End Property
+    Public ReadOnly Property LineReadinessVersion As Integer
+        Get
+            Return _lineReadinessVersion
+        End Get
+    End Property
+    Public Function IsLineReadyForEmployee(lineCode As String, version As Integer) As Boolean
+        Return LineReadyForEmployee AndAlso version = _lineReadinessVersion AndAlso
+               String.Equals(lineCode, _readyLineCode, StringComparison.OrdinalIgnoreCase)
+    End Function
+    Public Sub InvalidateLineReadiness()
+        _lineReadinessVersion += 1
+        _lineReadyForEmployee = False
+        _readyLineCode = String.Empty
+        menu1.Enabled = True ' Production button becomes the prerequisite retry entry point.
+        Backoffice_model.LogPerformance("MainFrm.LineReadiness | Invalidated", 0)
+    End Sub
+    Private Sub MarkLineReady()
+        _readyLineCode = Label4.Text.Trim()
+        _lineReadyForEmployee = Not String.IsNullOrWhiteSpace(_readyLineCode)
+        _lineReadinessVersion += 1
+        menu1.Enabled = _lineReadyForEmployee
+    End Sub
+    Private Function ConfiguredLineMatchesDisplay() As Boolean
+        Try
+            Dim settings As New System.Data.SQLite.SQLiteConnectionStringBuilder(Backoffice_model.sqliteConnect)
+            settings.DefaultTimeout = 1
+            settings.FailIfMissing = True
+            Using connection As New System.Data.SQLite.SQLiteConnection(settings.ConnectionString)
+                connection.Open()
+                Using command As New System.Data.SQLite.SQLiteCommand("SELECT pd, line_cd FROM line_detail WHERE id = 1", connection)
+                    command.CommandTimeout = 1
+                    Using reader = command.ExecuteReader()
+                        If Not reader.Read() Then Return False
+                        Return Not String.IsNullOrWhiteSpace(Convert.ToString(reader("pd"))) AndAlso
+                               String.Equals(Convert.ToString(reader("line_cd")).Trim(), Label4.Text.Trim(), StringComparison.OrdinalIgnoreCase)
+                    End Using
+                End Using
+            End Using
+        Catch ex As Exception
+            Backoffice_model.LogPerformance("MainFrm.LineReadiness | LocalConfigCheckFailed | " & ex.GetType().Name, 0)
+            Return False
+        End Try
+    End Function
     Public Sub ClickButton()
         Application.Exit()
     End Sub
@@ -177,6 +230,9 @@ Public Class MainFrm
     Private Async Sub Form1_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         'CheckSetingMachine.sentParameterLossIO(False)
         Dim startupStage As String = "Local configuration"
+        _lineReadyForEmployee = False
+        _readyLineCode = String.Empty
+        Backoffice_model.LogPerformance("MainFrm.Startup | Begin | LineReady=False", 0)
         Try
             check_process()
             If CheckIfRunning() = 0 Then
@@ -263,7 +319,8 @@ Public Class MainFrm
                 startupStage = "Pending production/OP synchronization"
                 Backoffice_model.LogPerformance("MainFrm.Startup | " & startupStage, 0)
                 If Not Await WaitForSQLiteEmptyAsync() Then Return
-                menu1.Enabled = True
+                MarkLineReady()
+                Backoffice_model.LogPerformance("MainFrm.Startup | LineReady=True | MenuEnabled=" & menu1.Enabled.ToString(), 0)
                 startupStage = "Production forms"
                 Insert_list.Label3.Text = Label4.Text
                 Prd_detail.Label3.Text = Label4.Text
@@ -274,11 +331,13 @@ Public Class MainFrm
                 Application.Exit()
             End If
         Catch ex As Exception
-            menu1.Enabled = False
+            _lineReadyForEmployee = False
+            _readyLineCode = String.Empty
+            menu1.Enabled = True
             Me.Enabled = True
             Backoffice_model.LogPerformance("MainFrm.Startup | Failed | " & startupStage & " | " & ex.GetType().Name, 0)
             MessageBox.Show("Unable to initialize FA: " & startupStage & vbCrLf & ex.Message & vbCrLf &
-                            "If editing SQLite, save with Write Changes and restart FA.",
+                            "Correct the problem, then press Production to retry initialization.",
                             "FA startup", MessageBoxButtons.OK, MessageBoxIcon.Error)
         End Try
     End Sub
@@ -453,6 +512,7 @@ Public Class MainFrm
                         Prd_detail.Label6.Text = lotFirstDigit & lotSecondDigit & lotthirdDigit
                     End If
                 Else
+                    Backoffice_model.LogPerformance("MainFrm.UI | WaitingForEmployeeOverlay | LineReady=" & LineReadyForEmployee.ToString(), 0)
                     menu1.Enabled = False
                     menu4.Enabled = False
                     menu2.Enabled = False
@@ -508,6 +568,26 @@ Public Class MainFrm
 
         Try
             menu1.Enabled = False
+            If Not LineReadyForEmployee Then
+                Backoffice_model.LogPerformance("MainFrm.Startup | RetryRequested", 0)
+                If String.IsNullOrWhiteSpace(Label4.Text) OrElse Not ConfiguredLineMatchesDisplay() Then
+                    MessageBox.Show("The displayed Line does not match the saved local configuration. Save the Line configuration before retrying Production.",
+                                    "Line not ready", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                    Return
+                End If
+                Await Task.Run(Sub()
+                                   dbClass.GetLocalServerAPI()
+                                   dbClass.GetLocalServerping()
+                                   dbClass.GetLocalServerOEE()
+                                   dbClass.sqlite_conn_dbsv()
+                               End Sub)
+                If Await WaitForSQLiteEmptyAsync() Then
+                    MarkLineReady()
+                    MessageBox.Show("Line data is ready. Press Production again to start.",
+                                    "FA startup", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                End If
+                Return
+            End If
             Await CheckMemoryLeak()
             If My.Computer.Network.Ping(Backoffice_model.svp_ping) Then
                 If Not Await WaitForSQLiteEmptyAsync() Then Return
@@ -707,10 +787,11 @@ Public Class MainFrm
         Catch ex As Exception
         End Try
 
-        Me.Enabled = False
+        Me.Enabled = True
+        If Not LineReadyForEmployee Then menu1.Enabled = True
         MessageBox.Show("Local FA database could not be read." & vbCrLf &
                         "Production cannot start safely." & vbCrLf &
-                        "Please contact System Service.",
+                    "Please contact System Service. Press Production to retry.",
                         "Local FA Database",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Error)
@@ -718,6 +799,7 @@ Public Class MainFrm
     End Function
 
     Private Async Function WaitForSQLiteEmptyAsync() As Task(Of Boolean)
+        Dim waitWatch As System.Diagnostics.Stopwatch = System.Diagnostics.Stopwatch.StartNew()
         ' Detect an uncommitted DB Browser edit before legacy sync starts writing.
         ' This transaction changes no data and releases its lock immediately.
         Try
@@ -734,8 +816,9 @@ Public Class MainFrm
             End Using
         Catch ex As Exception
             Me.Enabled = True
+            If Not LineReadyForEmployee Then menu1.Enabled = True
             MessageBox.Show("The local FA database is locked or unavailable." & vbCrLf &
-                            "Save SQLite edits with Write Changes (or revert them), close DB Browser, then restart FA." &
+                            "Save SQLite edits with Write Changes (or revert them), close DB Browser, then press Production to retry." &
                             vbCrLf & ex.Message, "Local FA Database", MessageBoxButtons.OK, MessageBoxIcon.Error)
             Return False
         End Try
@@ -753,7 +836,18 @@ Public Class MainFrm
                                                        End Try
                                                    End Function
         Do
+            If waitWatch.Elapsed.TotalSeconds >= StartupWaitLimitSeconds Then
+                If load_show.Visible Then load_show.Hide()
+                Me.Enabled = True
+                If Not LineReadyForEmployee Then menu1.Enabled = True
+                Backoffice_model.LogPerformance("MainFrm.Startup | PrerequisiteWaitTimedOut", waitWatch.ElapsedMilliseconds)
+                MessageBox.Show("Network or local data synchronization is still pending." & vbCrLf &
+                                "Production remains unavailable. Press Production to retry.",
+                                "FA startup", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                Return False
+            End If
             If Not SafePing(Backoffice_model.svp_ping) Then
+                Backoffice_model.LogPerformance("MainFrm.Startup | NetworkUnavailable | MainEnabled=False", 0)
                 Me.Enabled = False
                 load_show.Show()
                 Await Task.Delay(3000) ' รอ 3 วินาที ก่อนเช็คใหม่
@@ -815,10 +909,12 @@ Public Class MainFrm
                 CloseSQLiteQueueReader(LoadSQL_get_defect_tag_information, "get_defect_tag_information")
             End Try
             If hasData Then
+                Backoffice_model.LogPerformance("MainFrm.Startup | SQLiteQueuePending | MainEnabled=False", 0)
                 Me.Enabled = False
                 Await dbClass.updated_data_to_dbsvr(Me, "1")
                 Await Task.Delay(2000) ' รอ 2 วินาที ก่อนเช็คใหม่
             Else
+                Backoffice_model.LogPerformance("MainFrm.Startup | SQLiteQueueEmpty | MainEnabled=True", 0)
                 Me.Enabled = True
             End If
         Loop While hasData
@@ -1383,6 +1479,12 @@ Public Class MainFrm
 
     End Sub
     Private Sub PictureBox1_Click(sender As Object, e As EventArgs) Handles PictureBox1.Click
+        If Not LineReadyForEmployee Then
+            Backoffice_model.LogPerformance("MainFrm.EmployeeOpen | SkippedLineNotReady | Enabled=" & Me.Enabled.ToString(), 0)
+            MessageBox.Show("Line data is not ready. Press Production to retry initialization before scanning an employee.",
+                            "Line not ready", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return
+        End If
         Me.Hide()
         List_Emp.lb_link.Text = "main"
         List_Emp.Show()
@@ -1416,6 +1518,7 @@ Public Class MainFrm
 
     End Sub
     Private Sub PictureBox11_Click(sender As Object, e As EventArgs) Handles PictureBox11.Click
+        Backoffice_model.LogPerformance("MainFrm.UI | EmployeeOverlayDismissed | LineReady=" & LineReadyForEmployee.ToString(), 0)
         PictureBox9.Hide()
         PictureBox11.Hide()
         Panel3.Hide()
@@ -1465,4 +1568,8 @@ Public Class MainFrm
             status_emergency = "0"
         End Try
     End Function
+
+    Private Sub Label9_Click(sender As Object, e As EventArgs) Handles Label9.Click
+
+    End Sub
 End Class
