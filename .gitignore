@@ -259,3 +259,28 @@ paket-files/
 # Python Tools for Visual Studio (PTVS)
 __pycache__/
 *.pyc
+sqlite3/
+# SQLite databa# SQLite databases
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+*.sqlite3-journal
+*-wal
+*-shmses
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+*.sqlite3-journal
+*-wal
+*-shm
+sqlite3/
+# SQLite databases and tools
+sqlite3/
+*.db3
+*.db3-journal
+
+# Build output backups
+_release_runtime_staging_backup/
+DebugOutput/
